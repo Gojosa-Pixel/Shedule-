@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RYUZI SENPAI — Anime Airing Schedule & Cooldown</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+
+  <div class="bg-wrapper">
+    <div class="bg-anime-art" style="background-image: url('{{ settings.bg_image }}');"></div>
+  </div>
+  <div class="bg-overlay"></div>
+
+  <header class="navbar">
+    <div class="brand">
+      <div class="brand-icon">⏳</div>
+      <div class="brand-text">
+        <h1>RYUZI SENPAI</h1>
+        <p>ANIME AIRING SCHEDULE &amp; COOLDOWN</p>
+      </div>
+    </div>
+
+    <div class="status-pills">
+      <span class="pill pill-owner">👑 Owner Panel: Connected (Telegram Sync)</span>
+      <span class="pill pill-sudo">Sudo Admins Active</span>
+    </div>
+  </header>
+
+  <section class="controls-section">
+    <div class="search-box">
+      <span class="search-icon">🔍</span>
+      <input type="text" id="searchInput" placeholder="Search anime, movies, or upcoming series..." />
+    </div>
+
+    <div class="day-tabs" id="dayTabs">
+      <button class="day-btn active" data-day="ALL">ALL</button>
+      <button class="day-btn" data-day="MON">MON</button>
+      <button class="day-btn" data-day="TUE">TUE</button>
+      <button class="day-btn" data-day="WED">WED</button>
+      <button class="day-btn" data-day="THU">THU</button>
+      <button class="day-btn" data-day="FRI">FRI</button>
+      <button class="day-btn" data-day="SAT">SAT</button>
+      <button class="day-btn" data-day="SUN">SUN</button>
+      <button class="day-btn live-tab" data-day="LIVE"><span class="dot"></span>LIVE NOW</button>
+    </div>
+  </section>
+
+  <main class="grid-container">
+    <div id="loader" class="loader-msg">⏳ Loading Ryuzi Senpai Anime Schedule...</div>
+    <div id="scheduleGrid" class="schedule-grid"></div>
+  </main>
+
+  <footer class="community-footer">
+    <h2>JOIN OUR COMMUNITY</h2>
+    <p>Stay updated on Telegram Channel, Telegram Community Chat, WhatsApp &amp; Instagram</p>
+
+    <div class="social-cards">
+      <a href="{{ settings.telegram_channel }}" target="_blank" rel="noopener" class="social-btn telegram-channel">
+        <div class="social-icon">📢</div>
+        <div class="social-info">
+          <strong>TELEGRAM CHANNEL</strong>
+          <span>Anime News &amp; Updates</span>
+        </div>
+      </a>
+
+      <a href="{{ settings.telegram_chat }}" target="_blank" rel="noopener" class="social-btn telegram-chat">
+        <div class="social-icon">👥</div>
+        <div class="social-info">
+          <strong>TELEGRAM COMMUNITY CHAT</strong>
+          <span>Discussion &amp; Community</span>
+        </div>
+      </a>
+
+      <a href="{{ settings.whatsapp }}" target="_blank" rel="noopener" class="social-btn whatsapp">
+        <div class="social-icon">💬</div>
+        <div class="social-info">
+          <strong>WHATSAPP</strong>
+          <span>Community Group</span>
+        </div>
+      </a>
+
+      <a href="{{ settings.instagram }}" target="_blank" rel="noopener" class="social-btn instagram">
+        <div class="social-icon">📸</div>
+        <div class="social-info">
+          <strong>INSTAGRAM</strong>
+          <span>Updates &amp; Reels</span>
+        </div>
+      </a>
+    </div>
+
+    <div class="copyright">
+      © 2026 Ryuzi Senpai • Connected to Telegram Owner &amp; Sudo Panel • Data synced via AniList &amp; MongoDB
+    </div>
+  </footer>
+
+  <script>
+    const grid = document.getElementById('scheduleGrid');
+    const loader = document.getElementById('loader');
+    const searchInput = document.getElementById('searchInput');
+    const dayTabs = document.getElementById('dayTabs');
+
+    let allSchedules = [];
+    let selectedDay = 'ALL';
+
+    function getISTDayCode(unixTs) {
+      const date = new Date(unixTs * 1000);
+      const istStr = date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', weekday: 'short' });
+      return istStr.toUpperCase();
+    }
+
+    function formatISTRelease(unixTs) {
+      const date = new Date(unixTs * 1000);
+      return date.toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        weekday: 'short',
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      }) + ' (IST)';
+    }
+
+    async function sendPresencePing() {
+      try {
+        await fetch('/api/ping', { method: 'POST' });
+      } catch (e) {
+        // silent ignore
+      }
+    }
+
+    async function loadSchedules() {
+      try {
+        const res = await fetch('/api/schedule');
+        const data = await res.json();
+        allSchedules = data.schedules || [];
+        loader.style.display = 'none';
+        renderSchedules();
+      } catch (err) {
+        loader.textContent = '⚠️ Failed to load schedule. Please refresh.';
+        console.error(err);
+      }
+    }
+
+    function renderSchedules() {
+      const query = searchInput.value.trim().toLowerCase();
+      const now = Math.floor(Date.now() / 1000);
+
+      const filtered = allSchedules.filter(item => {
+        const matchesSearch = item.title.toLowerCase().includes(query);
+        if (!matchesSearch) return false;
+
+        if (selectedDay === 'ALL') return true;
+        if (selectedDay === 'LIVE') {
+          return item.airingAt <= now;
+        }
+        return getISTDayCode(item.airingAt) === selectedDay;
+      });
+
+      grid.innerHTML = '';
+      if (filtered.length === 0) {
+        grid.innerHTML = '<div class="loader-msg" style="grid-column: 1/-1;">No anime found for this filter.</div>';
+        return;
+      }
+
+      filtered.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'anime-card';
+        const epText = String(item.episode).padStart(2, '0');
+        const tagClass = item.isCustom ? 'genre-tag custom' : 'genre-tag';
+
+        card.innerHTML = `
+          <div class="poster-wrap">
+            <img src="${item.cover}" alt="${item.title}" loading="lazy" />
+            <div class="poster-gradient"></div>
+            <span class="ep-badge">EPISODE ${epText}</span>
+            <span class="ist-badge">IST</span>
+          </div>
+          <div class="card-content">
+            <div class="anime-title">${item.title}</div>
+            <div class="release-text">Release: ${formatISTRelease(item.airingAt)}</div>
+            <span class="${tagClass}">${item.genre}</span>
+            <div class="cooldown-box" data-airing="${item.airingAt}">⏳ Calculating...</div>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+
+      updateAllTimers();
+    }
+
+    function updateAllTimers() {
+      const now = Math.floor(Date.now() / 1000);
+      document.querySelectorAll('.cooldown-box').forEach(box => {
+        const airingAt = parseInt(box.getAttribute('data-airing'), 10);
+        const diff = airingAt - now;
+
+        if (diff <= 0) {
+          box.textContent = '🔴 AIRED / LIVE NOW';
+          box.classList.add('aired');
+          return;
+        }
+
+        const d = String(Math.floor(diff / 86400)).padStart(2, '0');
+        const h = String(Math.floor((diff % 86400) / 3600)).padStart(2, '0');
+        const m = String(Math.floor((diff % 3600) / 60)).padStart(2, '0');
+        const s = String(diff % 60).padStart(2, '0');
+
+        box.textContent = `⏳ ${d}d : ${h}h : ${m}m : ${s}s`;
+      });
+    }
+
+    searchInput.addEventListener('input', renderSchedules);
+
+    dayTabs.addEventListener('click', e => {
+      const btn = e.target.closest('.day-btn');
+      if (!btn) return;
+      document.querySelectorAll('.day-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      selectedDay = btn.getAttribute('data-day');
+      renderSchedules();
+    });
+
+    loadSchedules();
+    sendPresencePing();
+    setInterval(updateAllTimers, 1000);
+    setInterval(loadSchedules, 120000);
+    setInterval(sendPresencePing, 60000);
+  </script>
+</body>
+</html>
